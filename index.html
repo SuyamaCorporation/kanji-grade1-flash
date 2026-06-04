@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小学1年 漢字フラッシュカード</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .card-container { perspective: 1000px; }
+  .card-inner { transition: transform 0.5s; transform-style: preserve-3d; position: relative; }
+  .card-inner.flipped { transform: rotateY(180deg); }
+  .card-front, .card-back {
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border-radius: 1rem; padding: 1.5rem;
+  }
+  .card-back { transform: rotateY(180deg); }
+</style>
+</head>
+<body class="bg-gradient-to-br from-orange-50 to-amber-100 min-h-screen flex flex-col items-center justify-center p-4">
+<div class="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
+  <h1 class="text-xl font-bold text-center mb-1 text-orange-700">📚 小学1年 漢字フラッシュ</h1>
+  <p class="text-xs text-center text-gray-500 mb-4">1年配当漢字 80字</p>
+
+  <div class="flex justify-between text-sm text-gray-600 mb-4">
+    <div>進捗: <span id="current" class="font-bold text-orange-600">1</span>/<span id="total" class="font-bold">80</span></div>
+    <div>正答率: <span id="accuracy" class="font-bold text-green-600">--</span></div>
+    <div>学習回数: <span id="studied" class="font-bold text-blue-600">0</span></div>
+  </div>
+
+  <div class="card-container w-full mb-4" style="height: 200px;">
+    <div id="cardInner" class="card-inner w-full" style="height: 200px;">
+      <div class="card-front bg-amber-50 border-2 border-amber-200 shadow-md cursor-pointer" id="cardFront" onclick="flipCard()">
+        <div id="kanjiDisplay" class="text-8xl font-bold text-gray-800"></div>
+        <div class="text-xs text-gray-400 mt-3">タップで読みを見る</div>
+      </div>
+      <div class="card-back bg-green-50 border-2 border-green-200 shadow-md cursor-pointer" id="cardBack" onclick="flipCard()">
+        <div id="readingDisplay" class="text-2xl font-bold text-gray-700 mb-2"></div>
+        <div id="meaningDisplay" class="text-base text-gray-600 mb-1"></div>
+        <div id="exampleDisplay" class="text-sm text-indigo-600 font-medium"></div>
+        <div class="text-xs text-gray-400 mt-3">タップで漢字に戻る</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex gap-2 mb-4">
+    <button onclick="answer(false)" class="flex-1 bg-red-100 hover:bg-red-200 text-red-700 font-bold py-2 rounded-xl transition text-sm">✗ もう一度</button>
+    <button onclick="answer(true)" class="flex-1 bg-green-100 hover:bg-green-200 text-green-700 font-bold py-2 rounded-xl transition text-sm">✓ 覚えた！</button>
+  </div>
+
+  <div class="flex gap-2 mb-4">
+    <button onclick="prevCard()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 py-1 rounded-xl text-sm transition">← 前</button>
+    <button onclick="shuffleDeck()" class="flex-1 bg-blue-100 hover:bg-blue-200 text-blue-700 py-1 rounded-xl text-sm transition">🔀 シャッフル</button>
+    <button onclick="nextCard()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 py-1 rounded-xl text-sm transition">次 →</button>
+  </div>
+
+  <div class="bg-gray-50 rounded-xl p-3 text-xs text-gray-500">
+    <div class="font-semibold mb-1">進捗バー</div>
+    <div class="bg-gray-200 rounded-full h-3 overflow-hidden">
+      <div id="progressBar" class="bg-green-500 h-3 rounded-full transition-all" style="width:0%"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'app-factory-kanji-grade1-flash-v1';
+const KANJI = [
+  {k:'一',r:'いち',m:'数の1',e:'一年生'},
+  {k:'二',r:'に',m:'数の2',e:'二月'},
+  {k:'三',r:'さん',m:'数の3',e:'三角'},
+  {k:'四',r:'し・よん',m:'数の4',e:'四季'},
+  {k:'五',r:'ご',m:'数の5',e:'五月'},
+  {k:'六',r:'ろく',m:'数の6',e:'六月'},
+  {k:'七',r:'しち・なな',m:'数の7',e:'七夕'},
+  {k:'八',r:'はち',m:'数の8',e:'八月'},
+  {k:'九',r:'く・きゅう',m:'数の9',e:'九月'},
+  {k:'十',r:'じゅう',m:'数の10',e:'十円'},
+  {k:'百',r:'ひゃく',m:'百の数',e:'百円'},
+  {k:'千',r:'せん',m:'千の数',e:'千円'},
+  {k:'万',r:'まん',m:'一万',e:'一万円'},
+  {k:'円',r:'えん',m:'お金の単位',e:'十円'},
+  {k:'年',r:'ねん・とし',m:'一年間',e:'今年'},
+  {k:'月',r:'つき・がつ',m:'月・月曜',e:'一月'},
+  {k:'日',r:'にち・ひ',m:'日・太陽',e:'今日'},
+  {k:'曜',r:'よう',m:'曜日',e:'月曜'},
+  {k:'上',r:'うえ・かみ',m:'上の方向',e:'上手'},
+  {k:'下',r:'した・しも',m:'下の方向',e:'下校'},
+  {k:'中',r:'なか・ちゅう',m:'真ん中',e:'中学'},
+  {k:'大',r:'おお・だい',m:'大きい',e:'大学'},
+  {k:'小',r:'ちい・しょう',m:'小さい',e:'小学校'},
+  {k:'山',r:'やま・さん',m:'山・山岳',e:'富士山'},
+  {k:'川',r:'かわ',m:'川・河川',e:'川岸'},
+  {k:'田',r:'た・でん',m:'田んぼ',e:'田舎'},
+  {k:'土',r:'つち・ど',m:'土・土地',e:'土曜'},
+  {k:'木',r:'き・もく',m:'木・樹木',e:'木曜'},
+  {k:'林',r:'はやし',m:'小さい森',e:'林道'},
+  {k:'森',r:'もり',m:'大きい林',e:'森林'},
+  {k:'花',r:'はな',m:'植物の花',e:'花火'},
+  {k:'草',r:'くさ',m:'草・植物',e:'草原'},
+  {k:'竹',r:'たけ',m:'竹の植物',e:'竹林'},
+  {k:'糸',r:'いと',m:'糸・繊維',e:'糸巻き'},
+  {k:'貝',r:'かい',m:'貝・貝殻',e:'貝殻'},
+  {k:'虫',r:'むし',m:'虫・昆虫',e:'虫歯'},
+  {k:'犬',r:'いぬ・けん',m:'犬・イヌ',e:'子犬'},
+  {k:'魚',r:'さかな・うお',m:'魚・魚類',e:'金魚'},
+  {k:'鳥',r:'とり',m:'鳥・鳥類',e:'野鳥'},
+  {k:'耳',r:'みみ',m:'耳・聴覚',e:'耳鼻科'},
+  {k:'目',r:'め・もく',m:'目・視覚',e:'目標'},
+  {k:'口',r:'くち・こう',m:'口・出入口',e:'入口'},
+  {k:'手',r:'て・しゅ',m:'手・手段',e:'手紙'},
+  {k:'足',r:'あし・そく',m:'足・脚',e:'足音'},
+  {k:'力',r:'ちから・りょく',m:'力・能力',e:'力強い'},
+  {k:'気',r:'き・け',m:'気持ち・空気',e:'天気'},
+  {k:'水',r:'みず・すい',m:'水・水分',e:'水曜'},
+  {k:'火',r:'ひ・か',m:'火・火事',e:'火曜'},
+  {k:'金',r:'きん・かね',m:'金属・お金',e:'金曜'},
+  {k:'石',r:'いし・せき',m:'石・岩石',e:'石橋'},
+  {k:'雨',r:'あめ・う',m:'雨・降雨',e:'梅雨'},
+  {k:'天',r:'てん・あま',m:'空・天気',e:'天気'},
+  {k:'空',r:'そら・くう',m:'空・虚空',e:'青空'},
+  {k:'学',r:'まな・がく',m:'学ぶ',e:'学校'},
+  {k:'校',r:'こう',m:'学校',e:'学校'},
+  {k:'先',r:'さき・せん',m:'先・先生',e:'先生'},
+  {k:'生',r:'いき・せい',m:'生きる',e:'先生'},
+  {k:'名',r:'な・めい',m:'名前',e:'名人'},
+  {k:'字',r:'じ',m:'文字・字体',e:'漢字'},
+  {k:'文',r:'ふみ・もん',m:'文・文章',e:'作文'},
+  {k:'本',r:'ほん・もと',m:'本・書籍',e:'絵本'},
+  {k:'人',r:'ひと・じん',m:'人間',e:'人形'},
+  {k:'子',r:'こ・し',m:'子ども',e:'子守'},
+  {k:'女',r:'おんな・じょ',m:'女性',e:'女王'},
+  {k:'男',r:'おとこ・だん',m:'男性',e:'男子'},
+  {k:'父',r:'ちち・ふ',m:'父・お父さん',e:'父母'},
+  {k:'母',r:'はは・も',m:'母・お母さん',e:'母国'},
+  {k:'兄',r:'あに・けい',m:'兄・お兄さん',e:'兄弟'},
+  {k:'姉',r:'あね・し',m:'姉・お姉さん',e:'姉妹'},
+  {k:'弟',r:'おとうと・てい',m:'弟・弟分',e:'兄弟'},
+  {k:'妹',r:'いもうと・まい',m:'妹・妹分',e:'姉妹'},
+  {k:'友',r:'とも・ゆう',m:'友達',e:'友人'},
+  {k:'白',r:'しろ・はく',m:'白い色',e:'白紙'},
+  {k:'赤',r:'あか',m:'赤い色',e:'赤ちゃん'},
+  {k:'青',r:'あお',m:'青い色',e:'青空'},
+  {k:'正',r:'ただ・せい',m:'正しい',e:'正月'},
+  {k:'右',r:'みぎ',m:'右方向',e:'右手'},
+  {k:'左',r:'ひだり',m:'左方向',e:'左手'},
+  {k:'立',r:'たつ・りつ',m:'立つ',e:'立春'},
+  {k:'休',r:'やす・きゅう',m:'休む',e:'休日'},
+  {k:'村',r:'むら・そん',m:'村・村落',e:'村長'},
+  {k:'町',r:'まち・ちょう',m:'町・市街',e:'町内'},
+];
+
+let deck = [], idx = 0, isFlipped = false;
+let correct = 0, total = 0;
+let stats = {};
+
+function loadStats() {
+  try { stats = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { stats = {}; }
+  updateUI();
+}
+function saveStats() { localStorage.setItem(STORAGE_KEY, JSON.stringify(stats)); }
+
+function updateUI() {
+  document.getElementById('current').textContent = idx + 1;
+  document.getElementById('total').textContent = deck.length;
+  document.getElementById('studied').textContent = stats.studied || 0;
+  if (total > 0) {
+    document.getElementById('accuracy').textContent = Math.round(correct/total*100) + '%';
+  }
+  const pct = ((idx+1) / deck.length * 100).toFixed(0);
+  document.getElementById('progressBar').style.width = pct + '%';
+}
+
+function showCard() {
+  const card = deck[idx];
+  document.getElementById('kanjiDisplay').textContent = card.k;
+  document.getElementById('readingDisplay').textContent = card.r;
+  document.getElementById('meaningDisplay').textContent = card.m;
+  document.getElementById('exampleDisplay').textContent = '例: ' + card.e;
+  document.getElementById('cardInner').classList.remove('flipped');
+  isFlipped = false;
+  updateUI();
+}
+
+function flipCard() {
+  isFlipped = !isFlipped;
+  document.getElementById('cardInner').classList.toggle('flipped', isFlipped);
+}
+
+function nextCard() {
+  idx = (idx + 1) % deck.length;
+  showCard();
+}
+function prevCard() {
+  idx = (idx - 1 + deck.length) % deck.length;
+  showCard();
+}
+
+function answer(ok) {
+  total++;
+  if (ok) correct++;
+  stats.studied = (stats.studied || 0) + 1;
+  if (!stats.results) stats.results = {};
+  stats.results[deck[idx].k] = ok;
+  saveStats();
+  nextCard();
+}
+
+function shuffleDeck() {
+  deck = [...KANJI].sort(() => Math.random() - 0.5);
+  idx = 0; correct = 0; total = 0;
+  document.getElementById('accuracy').textContent = '--';
+  showCard();
+}
+
+loadStats();
+deck = [...KANJI];
+showCard();
+</script>
+</body>
+</html>
